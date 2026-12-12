@@ -1,0 +1,376 @@
+esphome:
+  name: twinfresh-atmo
+  friendly_name: TwinFresh Atmo
+  includes:
+    - twinfresh_atmo_uart.h
+  on_boot:
+    priority: 700
+    then:
+      - lambda: |-
+          twinfresh::bridge.begin(id(stm_uart));
+  on_loop:
+    then:
+      - lambda: |-
+          twinfresh::bridge.loop(id(stm_uart));
+
+esp8266:
+  board: esp_wroom_02
+
+logger:
+  baud_rate: 0
+  level: INFO
+
+api:
+  encryption:
+    key: !secret twinfresh_api_key
+
+ota:
+  - platform: esphome
+    password: !secret twinfresh_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  min_auth_mode: WPA2
+  ap:
+    ssid: "TwinFresh-Atmo Fallback"
+    password: !secret twinfresh_ap_password
+
+captive_portal:
+
+uart:
+  id: stm_uart
+  tx_pin: GPIO1
+  rx_pin: GPIO3
+  baud_rate: 115200
+  rx_buffer_size: 512
+
+globals:
+  - id: syncing_fan
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+
+fan:
+  - platform: template
+    id: tf_fan
+    name: "Fan"
+    speed_count: 3
+    preset_modes:
+      - "ventilation"
+      - "heat_recovery"
+      - "air_supply"
+    on_turn_on:
+      - lambda: |-
+          if (id(syncing_fan)) return;
+          twinfresh::bridge.queue_write(0x0001, 1);
+    on_turn_off:
+      - lambda: |-
+          if (id(syncing_fan)) return;
+          twinfresh::bridge.queue_write(0x0001, 0);
+    on_speed_set:
+      - lambda: |-
+          if (id(syncing_fan)) return;
+          if (!twinfresh::bridge.st.power) {
+            twinfresh::bridge.queue_write(0x0001, 1);
+          }
+          if (x >= 1 && x <= 3) {
+            twinfresh::bridge.queue_write(0x0002, uint8_t(x));
+          }
+    on_preset_set:
+      - lambda: |-
+          if (id(syncing_fan)) return;
+          uint8_t v = 1;
+          if (x == "ventilation") v = 0;
+          else if (x == "heat_recovery") v = 1;
+          else if (x == "air_supply") v = 2;
+          twinfresh::bridge.queue_write(0x00B7, v);
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          auto &st = twinfresh::bridge.st;
+          if (!st.dirty) return;
+          if (!twinfresh::bridge.cmd_in_flight()) st.dirty = false;
+
+          if (!twinfresh::bridge.cmd_in_flight()) {
+            int want_spd = (st.speed == "high") ? 3 : (st.speed == "medium" ? 2 : 1);
+            bool need_fan = (id(tf_fan).state != st.power) ||
+                            (st.power && id(tf_fan).speed != want_spd) ||
+                            (!st.airflow.empty() && id(tf_fan).get_preset_mode() != st.airflow);
+            if (st.valid_power && need_fan) {
+              id(syncing_fan) = true;
+              auto call = id(tf_fan).make_call();
+              call.set_state(st.power);
+              call.set_speed(want_spd);
+              if (!st.airflow.empty()) call.set_preset_mode(st.airflow);
+              call.perform();
+              id(syncing_fan) = false;
+            }
+          }
+          if (!st.speed.empty() && (!id(tf_speed).has_state() || id(tf_speed).current_option() != st.speed)) {
+            id(tf_speed).publish_state(st.speed);
+          }
+          if (!st.airflow.empty() && (!id(tf_airflow).has_state() || id(tf_airflow).current_option() != st.airflow)) {
+            id(tf_airflow).publish_state(st.airflow);
+          }
+          if (id(tf_man_speed).state != st.man_speed_pct) {
+            id(tf_man_speed).publish_state(st.man_speed_pct);
+          }
+          if (st.humidity >= 0 && id(tf_humidity).state != st.humidity) {
+            id(tf_humidity).publish_state(st.humidity);
+          }
+          if (st.fan1_rpm >= 0 && id(tf_rpm).state != st.fan1_rpm) {
+            id(tf_rpm).publish_state(st.fan1_rpm);
+          }
+          if (st.machine_hours >= 0 && id(tf_hours).state != st.machine_hours) {
+            id(tf_hours).publish_state(st.machine_hours);
+          }
+          if (!st.filter_time_left.empty() && id(tf_filter_left).state != st.filter_time_left) {
+            id(tf_filter_left).publish_state(st.filter_time_left);
+          }
+          if (id(tf_alarm_text).state != st.alarm_text) {
+            id(tf_alarm_text).publish_state(st.alarm_text);
+          }
+          if (!st.firmware.empty() && id(tf_firmware).state != st.firmware) {
+            id(tf_firmware).publish_state(st.firmware);
+          }
+          if (!id(tf_boost).has_state() || id(tf_boost).state != st.boost) id(tf_boost).publish_state(st.boost);
+          if (!id(tf_filter_replace).has_state() || id(tf_filter_replace).state != st.filter_replace) id(tf_filter_replace).publish_state(st.filter_replace);
+          if (!id(tf_relay_status).has_state() || id(tf_relay_status).state != st.relay_status) id(tf_relay_status).publish_state(st.relay_status);
+          if (!id(tf_alarm_bin).has_state() || id(tf_alarm_bin).state != st.alarm_active) id(tf_alarm_bin).publish_state(st.alarm_active);
+          if (!id(tf_hum_sw).has_state() || id(tf_hum_sw).state != st.humidity_sensor_en) id(tf_hum_sw).publish_state(st.humidity_sensor_en);
+          if (!id(tf_relay_sw).has_state() || id(tf_relay_sw).state != st.relay_sensor_en) id(tf_relay_sw).publish_state(st.relay_sensor_en);
+          if (!id(tf_analogv_sw).has_state() || id(tf_analogv_sw).state != st.analogv_sensor_en) id(tf_analogv_sw).publish_state(st.analogv_sensor_en);
+          if (st.humidity_threshold >= 0 && id(tf_hum_thresh).state != st.humidity_threshold) {
+            id(tf_hum_thresh).publish_state(st.humidity_threshold);
+          }
+          if (st.boost_time >= 0 && id(tf_boost_time).state != st.boost_time) {
+            id(tf_boost_time).publish_state(st.boost_time);
+          }
+          if (st.analogv_threshold >= 0 && id(tf_analogv_thresh).state != st.analogv_threshold) {
+            id(tf_analogv_thresh).publish_state(st.analogv_threshold);
+          }
+
+  - interval: 15s
+    then:
+      - lambda: |-
+          twinfresh::bridge.queue_fast_poll();
+
+  - interval: 5min
+    then:
+      - lambda: |-
+          twinfresh::bridge.queue_slow_poll();
+
+switch:
+  - platform: template
+    id: tf_hum_sw
+    name: "Humidity Sensor"
+    entity_category: config
+    turn_on_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x000F, 1);
+    turn_off_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x000F, 0);
+
+  - platform: template
+    id: tf_relay_sw
+    name: "Relay Sensor"
+    entity_category: config
+    turn_on_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0014, 1);
+    turn_off_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0014, 0);
+
+  - platform: template
+    id: tf_analogv_sw
+    name: "Analog V Sensor"
+    entity_category: config
+    turn_on_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0016, 1);
+    turn_off_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0016, 0);
+
+select:
+  - platform: template
+    id: tf_speed
+    name: "Speed"
+    icon: "mdi:speedometer"
+    options:
+      - "standby"
+      - "low"
+      - "medium"
+      - "high"
+      - "manual"
+    set_action:
+      - lambda: |-
+          if (!twinfresh::bridge.st.power && x != "standby") {
+            twinfresh::bridge.queue_write(0x0001, 1);
+          }
+          uint8_t v = 1;
+          if (x == "standby") v = 0;
+          else if (x == "low") v = 1;
+          else if (x == "medium") v = 2;
+          else if (x == "high") v = 3;
+          else if (x == "manual") v = 0xFF;
+          twinfresh::bridge.queue_write(0x0002, v);
+
+  - platform: template
+    id: tf_airflow
+    name: "Airflow"
+    icon: "mdi:air-filter"
+    options:
+      - "ventilation"
+      - "heat_recovery"
+      - "air_supply"
+    set_action:
+      - lambda: |-
+          uint8_t v = 1;
+          if (x == "ventilation") v = 0;
+          else if (x == "heat_recovery") v = 1;
+          else if (x == "air_supply") v = 2;
+          twinfresh::bridge.queue_write(0x00B7, v);
+
+number:
+  - platform: template
+    id: tf_man_speed
+    name: "Manual Speed"
+    icon: "mdi:fan-auto"
+    min_value: 1
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+    set_action:
+      - lambda: |-
+          uint8_t raw = std::max(1, std::min(255, int(std::ceil(255.0 * x / 100.0))));
+          twinfresh::bridge.queue_write(0x0044, raw);
+          twinfresh::bridge.queue_write(0x0002, 0xFF);
+
+  - platform: template
+    id: tf_hum_thresh
+    name: "Humidity Threshold"
+    entity_category: config
+    min_value: 40
+    max_value: 80
+    step: 1
+    unit_of_measurement: "%"
+    set_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0019, uint8_t(x));
+
+  - platform: template
+    id: tf_boost_time
+    name: "Boost Duration"
+    entity_category: config
+    min_value: 0
+    max_value: 60
+    step: 1
+    unit_of_measurement: "min"
+    set_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0066, uint8_t(x));
+
+  - platform: template
+    id: tf_analogv_thresh
+    name: "Analog V Threshold"
+    entity_category: config
+    min_value: 5
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    set_action:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x00B8, uint8_t(x));
+
+sensor:
+  - platform: template
+    id: tf_humidity
+    name: "Humidity"
+    device_class: humidity
+    state_class: measurement
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: tf_rpm
+    name: "Fan 1 RPM"
+    icon: "mdi:fan"
+    state_class: measurement
+    unit_of_measurement: "RPM"
+    accuracy_decimals: 0
+
+  - platform: template
+    id: tf_hours
+    name: "Operating Hours"
+    device_class: duration
+    state_class: total_increasing
+    unit_of_measurement: "h"
+    accuracy_decimals: 1
+
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+text_sensor:
+  - platform: template
+    id: tf_filter_left
+    name: "Filter Time Left"
+    icon: "mdi:air-filter"
+
+  - platform: template
+    id: tf_alarm_text
+    name: "Alarm"
+    icon: "mdi:alert"
+
+  - platform: template
+    id: tf_firmware
+    name: "STM32 Firmware"
+    entity_category: diagnostic
+
+binary_sensor:
+  - platform: template
+    id: tf_boost
+    name: "Boost"
+    icon: "mdi:rocket-launch"
+
+  - platform: template
+    id: tf_filter_replace
+    name: "Filter Replacement"
+    device_class: problem
+
+  - platform: template
+    id: tf_relay_status
+    name: "Relay Status"
+
+  - platform: template
+    id: tf_alarm_bin
+    name: "Alarm Active"
+    device_class: problem
+
+button:
+  - platform: template
+    name: "Reset Filter Timer"
+    entity_category: config
+    icon: "mdi:restart"
+    on_press:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0065, 0);
+          twinfresh::bridge.queue_slow_poll();
+
+  - platform: template
+    name: "Reset Alarms"
+    entity_category: config
+    icon: "mdi:alert-remove"
+    on_press:
+      - lambda: |-
+          twinfresh::bridge.queue_write(0x0080, 0);
+
+  - platform: restart
+    name: "Restart ESP"
