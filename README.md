@@ -66,18 +66,26 @@ The `ESP-WROOM-02D` UART lines connect to the `STM32F072` through `100 Ω` serie
 
 | Chip | Pin / Pad | Connection | Notes |
 |---|---|---|---|
-| **ESP-WROOM-02D** | `TXD` (Pin 12) | Adapter `RX` | |
-| **ESP-WROOM-02D** | `RXD` (Pin 11) | Adapter `TX` | |
-| **ESP-WROOM-02D** | `GND` (Pins 9, 13, 18) | Adapter `GND` | Common ground |
+| **ESP-WROOM-02D** | `TXD` (Pin 12) | Adapter `RX` | Yellow wire in wiring photo |
+| **ESP-WROOM-02D** | `RXD` (Pin 11) | Adapter `TX` | Orange wire in wiring photo |
+| **ESP-WROOM-02D** | `GND` (Pins 9, 13, 18) | Adapter `GND` | Blue wire in wiring photo |
 | **ESP-WROOM-02D** | `IO0` (Pin 8) | `GND` during reset | Enters ESP8266 ROM bootloader |
 | **ESP-WROOM-02D** | `EN` (Pin 2) | Brief tap to `GND` | Resets ESP into flash mode while `IO0` is low |
+
+![ESP-WROOM-02D Pinout](images/esp-wroom-02d-pinout.jpg)
 
 > **Tip:** While the unit is powered, the STM32 periodically retries `AT` commands at `115200` baud and resets the ESP if it gets no reply. If `esptool` fails to sync on the first try, hold `IO0` to `GND`, tap `EN` to `GND`, release `EN` (keep `IO0` low until `esptool` connects), and start `esptool` immediately.
 
 <details>
-<summary>PCB Close-up Photos (ESP-WROOM-02D &amp; STM32F072C8T6)</summary>
+<summary>PCB Overview, USB-UART Wiring &amp; STM32 Close-up Photos</summary>
 
-![ESP-WROOM-02D](images/esp-wroom-02d.jpg)
+**Full PCB Overview** (`Mean Well IRM-10-12`, `ESP-WROOM-02D`, `STM32F072C8T6`):
+![Full PCB Overview](images/pcb-overview.jpg)
+
+**USB-to-TTL Adapter Wired to `RXD` / `TXD` / `GND`**:
+![USB-UART Wiring](images/uart-wiring.jpg)
+
+**Main MCU (`STM32F072C8T6`)**:
 ![STM32F072C8T6](images/stm32f072c8t6.jpg)
 
 </details>
