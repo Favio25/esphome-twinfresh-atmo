@@ -68,8 +68,8 @@ The `ESP-WROOM-02D` UART lines connect to the `STM32F072` through `100 Ω` serie
 |---|---|---|---|
 | **ESP-WROOM-02D** | `TXD` (Pin 12) | Adapter `RX` | |
 | **ESP-WROOM-02D** | `RXD` (Pin 11) | Adapter `TX` | |
-| **ESP-WROOM-02D** | `GND` | Adapter `GND` | Common ground |
-| **ESP-WROOM-02D** | `IO0` (Pin 6) | `GND` during reset | Enters ESP8266 ROM bootloader |
+| **ESP-WROOM-02D** | `GND` (Pins 9, 13, 18) | Adapter `GND` | Common ground |
+| **ESP-WROOM-02D** | `IO0` (Pin 8) | `GND` during reset | Enters ESP8266 ROM bootloader |
 | **ESP-WROOM-02D** | `EN` (Pin 2) | Brief tap to `GND` | Resets ESP into flash mode while `IO0` is low |
 
 > **Tip:** While the unit is powered, the STM32 periodically retries `AT` commands at `115200` baud and resets the ESP if it gets no reply. If `esptool` fails to sync on the first try, hold `IO0` to `GND`, tap `EN` to `GND`, release `EN` (keep `IO0` low until `esptool` connects), and start `esptool` immediately.
