@@ -60,9 +60,9 @@ The factory binary is generated at `.esphome/build/twinfresh-atmo/.pioenvs/twinf
 > **⚠️ MAINS VOLTAGE WARNING**
 > The PCB is powered from 230 V AC mains via the onboard Mean Well IRM-10-12 supply. Keep the unit powered off while soldering/probing, or isolate the mains terminals carefully. Use a **3.3 V** USB-to-UART adapter only (never 5 V).
 
-#### Pinout & STM32 Reset Hold
+#### Pinout & Entering Flash Mode
 
-Because the `STM32F072` is wired directly to the `ESP-WROOM-02D` UART lines (`TXD`/`RXD`), **you must hold the STM32 in reset (`NRST` → `GND`)** during serial backup and initial flashing so it doesn't contend on the serial bus.
+The `ESP-WROOM-02D` UART lines connect to the `STM32F072` through `100 Ω` series resistors (`R35`/`R36`), so a standard 3.3 V USB-to-UART adapter can communicate with the ESP bootloader **without** holding the STM32 in reset. (In fact, holding `STM32 NRST` to `GND` can interrupt flashing on this board—leave `NRST` untouched.)
 
 | Chip | Pin / Pad | Connection | Notes |
 |---|---|---|---|
@@ -71,7 +71,8 @@ Because the `STM32F072` is wired directly to the `ESP-WROOM-02D` UART lines (`TX
 | **ESP-WROOM-02D** | `GND` | Adapter `GND` | Common ground |
 | **ESP-WROOM-02D** | `IO0` (Pin 6) | `GND` during reset | Enters ESP8266 ROM bootloader |
 | **ESP-WROOM-02D** | `EN` (Pin 2) | Brief tap to `GND` | Resets ESP into flash mode while `IO0` is low |
-| **STM32F072C8T6** | `NRST` (Pin 7 / `R27`) | Hold to `GND` | Keeps STM32 silent on UART while flashing |
+
+> **Tip:** While the unit is powered, the STM32 periodically retries `AT` commands at `115200` baud and resets the ESP if it gets no reply. If `esptool` fails to sync on the first try, hold `IO0` to `GND`, tap `EN` to `GND`, release `EN` (keep `IO0` low until `esptool` connects), and start `esptool` immediately.
 
 <details>
 <summary>PCB Close-up Photos (ESP-WROOM-02D &amp; STM32F072C8T6)</summary>
@@ -83,7 +84,7 @@ Because the `STM32F072` is wired directly to the `ESP-WROOM-02D` UART lines (`TX
 
 #### Back Up Stock Firmware First (Recommended)
 
-With `STM32 NRST` held to `GND` and the `ESP-WROOM-02D` booted into flash mode (`IO0` → `GND`, tap `EN` → `GND`):
+With the `ESP-WROOM-02D` booted into flash mode (`IO0` → `GND`, tap `EN` → `GND`):
 
 ```bash
 # Back up the bootloader + user1 firmware (512 KB covers the full ~408 KB stock image)
@@ -96,7 +97,7 @@ esptool --chip esp8266 --port COM4 --baud 115200 read-flash 0x000000 0x080000 tw
 esptool --chip esp8266 --port COM4 --baud 230400 write-flash 0x000000 firmware.factory.bin
 ```
 
-Release `IO0` and `STM32 NRST`, power-cycle the unit, and it will join your Wi-Fi network, lock onto the STM32 at `345600` baud, and appear in Home Assistant via the native ESPHome API.
+Release `IO0`, power-cycle the unit, and it will join your Wi-Fi network, lock onto the STM32 at `345600` baud, and appear in Home Assistant via the native ESPHome API.
 
 #### Future Updates (Wireless OTA)
 
